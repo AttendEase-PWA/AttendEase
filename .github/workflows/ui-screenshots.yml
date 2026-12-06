@@ -1,0 +1,67 @@
+name: UI screenshots + a11y
+
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Demo logins are build-time only. This build is uploaded as screenshots,
+      # never deployed.
+      - name: Build with demo logins
+        run: npm run build
+        env:
+          VITE_ENABLE_DEMO_LOGINS: "true"
+
+      - name: Install capture tooling
+        run: npm install --no-save puppeteer @axe-core/puppeteer
+
+      - name: Resolve Chromium path
+        run: echo "CHROME_PATH=$(node -e "console.log(require('puppeteer').executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Serve preview
+        run: nohup npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+
+      - name: Wait for preview
+        run: |
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat preview.log
+          exit 1
+
+      - name: Capture public/auth
+        run: ROLE=public node scripts/shots.mjs
+
+      - name: Capture instructor
+        run: ROLE=instructor node scripts/shots.mjs
+
+      - name: Capture student
+        run: ROLE=student node scripts/shots.mjs
+
+      - name: Capture admin
+        run: ROLE=admin node scripts/shots.mjs
+
+      - name: Upload screenshots and axe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshots
+
+      - name: Upload combined axe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axe.json
+          path: screenshots/axe.json

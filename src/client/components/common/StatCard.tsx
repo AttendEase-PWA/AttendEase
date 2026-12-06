@@ -1,0 +1,204 @@
+import React, { useEffect, useId, useState } from "react";
+import { motion } from "motion/react";
+
+export interface StatCardProps {
+  title: string;
+  value: string | number;
+  subtitle?: string;
+  icon: React.ReactNode;
+  trend?: { value: string; isPositive: boolean };
+  color?: "indigo" | "emerald" | "amber" | "purple" | "rose" | "teal";
+  progress?: number;
+  id?: string;
+}
+
+function useAnimatedCountUp(value: string | number): string | number {
+  const str = String(value);
+  const match = str.match(/^([^0-9.-]*)(-?\d+(?:\.\d+)?)(.*)$/);
+  const targetNum = match ? Number(match[2]) : null;
+  const [display, setDisplay] = useState<string | number>(value);
+
+  useEffect(() => {
+    if (targetNum === null || !Number.isFinite(targetNum) || !match) {
+      setDisplay(value);
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setDisplay(value);
+      return;
+    }
+
+    const prefix = match[1];
+    const decimals = match[2].includes(".") ? match[2].split(".")[1].length : 0;
+    const suffix = match[3];
+    const start = performance.now();
+    const duration = 380;
+    let raf = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      // Cubic ease-out matching iOS curve
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = targetNum * eased;
+      const formatted = decimals > 0 ? current.toFixed(decimals) : Math.round(current).toString();
+      setDisplay(`${prefix}${formatted}${suffix}`);
+      if (t < 1) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        setDisplay(value);
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return typeof value === "number" && typeof display === "string" && /^\d+$/.test(display)
+    ? Number(display)
+    : display;
+}
+
+export const StatCard: React.FC<StatCardProps> = ({
+  title,
+  value,
+  subtitle,
+  icon,
+  trend,
+  color = "indigo",
+  progress,
+  id,
+}) => {
+  const gradientId = useId();
+  const animatedValue = useAnimatedCountUp(value);
+
+  const tones: Record<string, { fg: string; tint: string; border: string; wash: string; strokeStart: string; strokeEnd: string }> = {
+    indigo: {
+      fg: "var(--color-primary)",
+      tint: "var(--color-accent-tint)",
+      border: "var(--color-accent-border)",
+      wash: "var(--color-accent-wash)",
+      strokeStart: "var(--color-primary)",
+      strokeEnd: "var(--color-primary-gradient-end)",
+    },
+    emerald: {
+      fg: "var(--color-status-present)",
+      tint: "var(--color-success-tint)",
+      border: "var(--color-success-border)",
+      wash: "var(--color-success-wash)",
+      strokeStart: "#34D399",
+      strokeEnd: "#60A5FA",
+    },
+    teal: {
+      fg: "var(--color-status-present)",
+      tint: "var(--color-success-tint)",
+      border: "var(--color-success-border)",
+      wash: "var(--color-success-wash)",
+      strokeStart: "#34D399",
+      strokeEnd: "#60A5FA",
+    },
+    amber: {
+      fg: "var(--color-status-late)",
+      tint: "var(--color-warning-tint)",
+      border: "var(--color-warning-border)",
+      wash: "var(--color-warning-wash)",
+      strokeStart: "#FBBF24",
+      strokeEnd: "#F97316",
+    },
+    purple: {
+      fg: "var(--color-status-excused)",
+      tint: "var(--color-info-tint)",
+      border: "var(--color-info-border)",
+      wash: "var(--color-info-wash)",
+      strokeStart: "#818CF8",
+      strokeEnd: "#A78BFA",
+    },
+    rose: {
+      fg: "var(--color-status-absent)",
+      tint: "var(--color-danger-tint)",
+      border: "var(--color-danger-border)",
+      wash: "var(--color-danger-wash)",
+      strokeStart: "#FB7185",
+      strokeEnd: "#F43F5E",
+    },
+  };
+  const t = tones[color] || tones.indigo;
+  const pct = progress === undefined ? null : Math.min(100, Math.max(0, progress));
+  const radius = 16;
+  const circumference = 2 * Math.PI * radius;
+
+  return (
+    <div
+      id={id}
+      className="relative overflow-hidden glass-card rounded-[var(--radius-lg)] p-4 sm:p-5"
+    >
+      {/* Diagonal semantic wash (12% -> 0%) */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none"
+        style={{ background: `linear-gradient(135deg, ${t.wash} 0%, transparent 62%)` }}
+      />
+      <div className="relative flex items-center justify-between gap-2">
+        <span className="text-[0.8125rem] font-semibold text-[var(--color-text-muted)] leading-tight">{title}</span>
+        <div
+          className="w-8 h-8 rounded-[var(--radius-sm)] border inline-flex items-center justify-center shrink-0"
+          style={{ backgroundColor: t.tint, borderColor: t.border, color: t.fg }}
+          aria-hidden="true"
+        >
+          {icon}
+        </div>
+      </div>
+      <div className="relative mt-2.5 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex items-baseline flex-wrap gap-2">
+          <span className="text-gradient tabular-nums text-[1.5rem] sm:text-[1.75rem] leading-tight font-bold tracking-tight">
+            {animatedValue}
+          </span>
+          {trend && (
+            <span
+              className="text-[0.75rem] font-bold px-2 py-0.5 rounded-[var(--radius-pill)] border"
+              style={{
+                backgroundColor: trend.isPositive ? "var(--color-success-tint)" : "var(--color-danger-tint)",
+                borderColor: trend.isPositive ? "var(--color-success-border)" : "var(--color-danger-border)",
+                color: trend.isPositive ? "var(--color-status-present)" : "var(--color-status-absent)",
+              }}
+            >
+              {trend.value}
+            </span>
+          )}
+        </div>
+        {pct !== null && (
+          <svg viewBox="0 0 40 40" className="w-10 h-10 shrink-0 -rotate-90" role="img" aria-label={`${pct}%`}>
+            <defs>
+              <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor={t.strokeStart} />
+                <stop offset="100%" stopColor={t.strokeEnd} />
+              </linearGradient>
+            </defs>
+            <circle cx="20" cy="20" r={radius} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
+            <motion.circle
+              cx="20"
+              cy="20"
+              r={radius}
+              fill="none"
+              stroke={`url(#${gradientId})`}
+              strokeWidth="4"
+              strokeLinecap="round"
+              style={{ filter: "drop-shadow(0 0 5px var(--color-primary-glow))" }}
+              strokeDasharray={circumference}
+              initial={{ strokeDashoffset: circumference }}
+              animate={{ strokeDashoffset: circumference - (pct / 100) * circumference }}
+              transition={{ duration: 0.4, ease: [0.32, 0.72, 0, 1] }}
+            />
+          </svg>
+        )}
+      </div>
+      {subtitle && (
+        <p className="relative text-[0.8125rem] leading-4 text-[var(--color-text-muted)] mt-1.5 line-clamp-2">
+          {subtitle}
+        </p>
+      )}
+    </div>
+  );
+};
